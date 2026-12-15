@@ -1,0 +1,7 @@
+{
+  "sysroot": "/home/poulpy/.rustup/toolchains/stable-x86_64-unknown-linux-musl",
+  "sysroot_src": "/home/poulpy/.rustup/toolchains/stable-x86_64-unknown-linux-musl/lib/rustlib/src/rust/library",
+  "crates": [
+    {"deps":[],"display_name":"zwaybar","root_module":"src/main.rs","edition":"2024","source":{"include_dirs":["."],"exclude_dirs":[".git","target","build"]}}
+  ]
+}

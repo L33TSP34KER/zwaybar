@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="136" height="124" viewBox="0 0 136 124" role="img" aria-label="zwaybar: a derpy face whose mouth is a Z with its tongue out">
+  <g transform="rotate(-5 60 60)">
+    <rect x="6" y="6" width="108" height="108" rx="30" fill="#16161D"/>
+    <ellipse cx="28" cy="62" rx="8" ry="5" fill="#FF7A9A" opacity="0.6"/>
+    <ellipse cx="94" cy="58" rx="8" ry="5" fill="#FF7A9A" opacity="0.6"/>
+    <circle cx="42" cy="38" r="14" fill="#FFFFFF"/>
+    <circle cx="48" cy="43" r="6.5" fill="#16161D"/>
+    <circle cx="78" cy="34" r="11" fill="#FFFFFF"/>
+    <circle cx="73" cy="29" r="5" fill="#16161D"/>
+    <path d="M58 86C55 112 84 116 80 88Z" fill="#FF7A9A"/>
+    <path d="M69 92Q68 101 70 107" stroke="#D9416A" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path d="M34 62Q60 55 86 62L38 90Q62 97 88 88" stroke="#F7A41D" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <path d="M121 70q6 7 0 11q-6-4 0-11z" fill="#4FB3F0"/>
+  <circle cx="129" cy="58" r="3" fill="#4FB3F0"/>
+  <circle cx="126" cy="90" r="2.5" fill="#4FB3F0"/>
+  <path d="M110 46l7-5M112 100l7 4" stroke="#4FB3F0" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
