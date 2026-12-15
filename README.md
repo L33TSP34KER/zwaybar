@@ -141,15 +141,6 @@ and parses swaybar's stdin; `Volume`/`Brightness`/`AiUsage` react, the rest
 ignore them. After a click, the bar redraws on the next 200 ms tick instead
 of waiting for the 5 s poll.
 
-## Logo
-
-The mark is a derpy face whose mouth is an orange `Z` with its tongue out:
-zwaybar is swaybar that can't quite say its own name ("thwaybar!!"). The source
-is `assets/zwaybar.svg`. The design canvas, with the wordmark, dark variant,
-GitHub social preview, README header mockup and palette (orange `#F7A41D`,
-blue `#4FB3F0`, pink `#FF7A9A`, ink `#16161D`), is at
-<https://claude.ai/artifact/6QPULyymm7ZNyhgdKqp27q> (private until shared).
-
 ## Caveats
 
 - The loop in `main.rs` wakes every 200 ms to handle clicks and redraws every
