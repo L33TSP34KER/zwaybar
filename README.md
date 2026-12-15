@@ -31,7 +31,7 @@ Requires `rustc` with edition 2024 support. That's the only dependency.
 ```
 bar {
     position top
-    status_command /home/poulpy/project/zwaybar/zwaybar
+    status_command zwaybar
 
     colors {
         statusline #ffffff
