@@ -1,4 +1,4 @@
-use crate::data::{Colors, Widget, WidgetMut, json_escape};
+use crate::data::{Colors, Widget, WidgetMut};
 use std::process::Command;
 
 #[derive(Clone, PartialEq)]
@@ -11,15 +11,14 @@ enum Backend {
 
 #[derive(Clone)]
 pub struct Volume {
-    color:     Colors,
-    hidden:    bool,
-    backend:   Backend,
+    color: Colors,
+    hidden: bool,
+    backend: Backend,
     available: bool,
-    percent:   u32,
-    muted:     bool,
+    percent: u32,
+    muted: bool,
 }
 
-/// Collect runs of ASCII digits from a string, e.g. " 0.45 " -> ["0", "45"].
 fn digit_groups(s: &str) -> Vec<String> {
     let mut groups: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -36,13 +35,16 @@ fn digit_groups(s: &str) -> Vec<String> {
     groups
 }
 
-/// Turn digit groups into a 0..=100 percent.
-/// Two groups ("0.45", "0%45" locale-formatted decimals) mean a fraction of 1.
-/// One group ("45", "100") is read as a plain percent.
 fn groups_to_percent(groups: &[String]) -> Option<u32> {
     let clamp = |v: f64| -> u32 {
         let r = v.round();
-        if r < 0.0 { 0 } else if r > 100.0 { 100 } else { r as u32 }
+        if r < 0.0 {
+            0
+        } else if r > 100.0 {
+            100
+        } else {
+            r as u32
+        }
     };
     match groups.len() {
         0 => None,
@@ -68,7 +70,6 @@ impl Volume {
         }
     }
 
-    /// Read the current state from wpctl. Returns false if unusable.
     fn read_wpctl(&mut self) -> bool {
         let out = match Command::new("wpctl")
             .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
@@ -98,7 +99,6 @@ impl Volume {
         true
     }
 
-    /// Read the current state from amixer. Returns false if unusable.
     fn read_amixer(&mut self) -> bool {
         let out = match Command::new("amixer")
             .args(["-M", "sget", "Master"])
@@ -108,7 +108,6 @@ impl Volume {
             _ => return false,
         };
         let text = String::from_utf8_lossy(&out.stdout);
-        // First bracketed field ending in '%', e.g. "[ 45%]".
         let mut found: Option<u32> = None;
         for chunk in text.split('[') {
             if let Some(end) = chunk.find(']') {
@@ -130,7 +129,6 @@ impl Volume {
         true
     }
 
-    /// Re-run the read path for the currently detected backend.
     fn refresh(&mut self) {
         match self.backend {
             Backend::Wpctl => {
@@ -143,7 +141,6 @@ impl Volume {
         }
     }
 
-    /// Best-effort: spawn a state-changing command, ignoring every failure.
     fn run_quiet(program: &str, args: &[&str]) {
         let _ = Command::new(program).args(args).output();
     }
@@ -154,51 +151,43 @@ impl Widget for Volume {
         "Volume"
     }
 
-    fn render(&self) -> String {
-        if self.hidden {
-            return String::from("");
-        }
-        let full_text = if !self.available {
+    fn get_value(&self) -> String {
+        if !self.available {
             String::from("n/a")
         } else if self.muted {
             String::from("MUTE")
         } else {
             format!("{}%", self.percent)
-        };
-        let tooltip = if !self.available {
-            String::from("Volume: no backend")
-        } else {
-            let src = match self.backend {
-                Backend::Wpctl => "PipeWire sink",
-                Backend::Amixer => "ALSA Master",
-                _ => "Volume",
-            };
-            format!(
-                "{} · {}% · muted: {}",
-                src,
-                self.percent,
-                if self.muted { "yes" } else { "no" }
-            )
-        };
-        // Muted is always worth a warning color; otherwise honor the configured one.
-        let color = if self.available && self.muted {
-            Colors::RED
-        } else {
-            self.color.clone()
-        };
+        }
+    }
 
-        let mut builded: String = String::default();
-        builded.push_str("{\"name\": \"");
-        builded.push_str(self.get_name());
-        builded.push_str("\", \"full_text\":\"");
-        builded.push_str(&json_escape(&full_text));
-        builded.push_str("\", \"color\":\"");
-        builded.push_str(&color.to_string());
-        builded.push_str("\", \"tooltip\":\"");
-        builded.push_str(&json_escape(&tooltip));
-        builded.push_str("\"},");
+    fn get_color(&self) -> String {
+        if self.available && self.muted {
+            Colors::RED.to_string()
+        } else {
+            self.color.to_string()
+        }
+    }
 
-        builded
+    fn get_tooltip(&self) -> Option<String> {
+        if !self.available {
+            return Some(String::from("Volume: no backend"));
+        }
+        let src = match self.backend {
+            Backend::Wpctl => "PipeWire sink",
+            Backend::Amixer => "ALSA Master",
+            _ => "Volume",
+        };
+        Some(format!(
+            "{} · {}% · muted: {}",
+            src,
+            self.percent,
+            if self.muted { "yes" } else { "no" }
+        ))
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     fn update(&mut self) {

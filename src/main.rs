@@ -2,19 +2,16 @@ use std::io::{BufRead, Write};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub mod data;
-pub mod widgets;
 #[path = "../config.rs"]
 pub mod config;
+pub mod data;
+pub mod widgets;
 
-/// Substring following `"key"` and its colon, tolerant of JSON spacing.
 fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let rest = line.split_once(key)?.1.trim_start();
     Some(rest.strip_prefix(':')?.trim_start())
 }
 
-/// Parse a swaybar/waybar click-event line; returns (block name, button, double).
-/// Waybar emits a bare "{" line before each event object, which is simply ignored.
 fn parse_click(line: &str) -> Option<(String, u8, bool)> {
     let name_rest = field(line, r#""name""#)?;
     if !name_rest.starts_with('"') {
@@ -29,10 +26,34 @@ fn parse_click(line: &str) -> Option<(String, u8, bool)> {
 }
 
 fn kill_sibling() {
-    let mut list_pid: Vec<String> = Vec::new();
-
-    for f in std::fs::read_dir("/proc").expect("no /proc???? who is bro") {
-        println!("{}", f.unwrap().path().to_string_lossy());
+    let my_pid = std::fs::read_to_string("/proc/self/stat")
+        .unwrap()
+        .split(" ")
+        .nth(4)
+        .unwrap()
+        .parse::<u32>()
+        .unwrap();
+    let a: Vec<u32> = std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            e.file_name().to_str()?.parse().ok().filter(|p: &u32| {
+                std::fs::read(format!("/proc/{p}/comm"))
+                    .ok()
+                    .map_or(0 > 1, |c| {
+                        c[..c.len().saturating_sub(1)] == *"zwaybar".as_bytes()
+                    })
+            })
+        })
+        .collect();
+    for pid in a {
+        if pid == my_pid {
+            continue;
+        }
+        let _ = std::process::Command::new("kill")
+            .arg(format!("{}", pid))
+            .spawn();
     }
 }
 
@@ -40,22 +61,10 @@ fn main() {
     println!(r#"{{"version": 1, "click_events": true}}"#);
     let mut cfg = config::get_config();
 
-    if (cfg.kill_sibling) {
-        let my_pid = std::fs::read_to_string("/proc/self/stat").unwrap().split(" ").nth(4).unwrap().parse::<u32>().unwrap();
-        let a: Vec<u32> = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e|e.file_name().to_str()?.parse().ok().filter(|p:&u32|std::fs
-           ::read(format!("/proc/{p}/comm")).ok().map_or(0>1,|c|c[..c.len().saturating_sub(1)]==*"zwaybar".as_bytes()))).collect();
-        for pid in a {
-            if pid == my_pid {
-                continue;
-            }
-            std::process::Command::new("kill")
-               .arg(format!("{}", pid))
-               .spawn();
-
-        }
+    if cfg.kill_sibling {
+        kill_sibling();
     }
 
-    // Read waybar click events on stdin, dispatch them to the widgets.
     let (tx, rx) = mpsc::channel::<(String, u8, bool)>();
     std::thread::spawn(move || {
         let stdin = std::io::stdin();

@@ -83,9 +83,9 @@ pub fn get_config() -> zwaybar_config {
 | `kill_sibling(bool)` | on startup, `kill` every other process named `zwaybar` (avoids duplicate bars after `swaymsg reload`) |
 | `build()`            | finishes the chain |
 
-Widgets that ship but are not in the default config (`AiUsage`, `Cpu`, `Disk`,
-`Lunar`, `Memory`) have commented-out `use` lines at the top of `config.rs`.
-Uncomment the matching line before you add one.
+Widgets that ship but are not in the default config (`Cpu`, `Disk`, `Lunar`,
+`Memory`) need a matching `use crate::widgets::...` line at the top of
+`config.rs` before you add one.
 
 ### Colors
 
@@ -134,16 +134,15 @@ Every widget implements:
 | `Memory`   | `/proc/meminfo`                                | — |
 | `Disk`     | `df -kP /`                                     | — |
 | `Lunar`    | computed moon phase (icon + illumination %; the icon stands in for a name, no label needed) | — |
-| `AiUsage`  | token counters in recent Claude Code transcripts (`~/.claude/projects`) — **approximation, not a quota reading** | left = force rescan |
 
 Click events: zwaybar requests them in its handshake (`"click_events": true`)
-and parses swaybar's stdin; `Volume`/`Brightness`/`AiUsage` react, the rest
+and parses swaybar's stdin; `Volume`/`Brightness` react, the rest
 ignore them. After a click, the bar redraws on the next 200 ms tick instead
 of waiting for the 5 s poll.
 
 ## Caveats
 
 - The loop in `main.rs` wakes every 200 ms to handle clicks and redraws every
-  5 s. `Weather` (30 min) and `AiUsage` (60 s) limit their own refreshes.
+  5 s. `Weather` limits its own refreshes to every 30 min.
 - The `name` field in the JSON is swaybar's block identifier; all labels share
   the name `Label`.

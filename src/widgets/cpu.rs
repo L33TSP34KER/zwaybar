@@ -1,13 +1,13 @@
-use crate::data::{Colors, Widget, WidgetMut, json_escape};
+use crate::data::{Colors, Widget, WidgetMut};
 use std::fs;
 
 #[derive(Clone)]
 pub struct Cpu {
-    color:     Colors,
-    prev:      Option<(u64, u64)>,   // (busy, total) ticks from previous cycle
-    text:      String,               // full_text, e.g. "23%"
-    tooltip:   String,               // load averages + core count
-    hidden:    bool,
+    color: Colors,
+    prev: Option<(u64, u64)>,
+    text: String,
+    tooltip: String,
+    hidden: bool,
 }
 
 impl Cpu {
@@ -21,9 +21,6 @@ impl Cpu {
         }
     }
 
-    /// Parse the aggregate "cpu" line of /proc/stat into (busy, total) ticks.
-    /// Fields: user nice system idle iowait irq softirq steal guest guest_nice.
-    /// guest/guest_nice are already counted in user, so only the first 8 are summed.
     fn read_stat(&self) -> Option<((u64, u64), usize)> {
         let content = fs::read_to_string("/proc/stat").ok()?;
         let mut cores = 0usize;
@@ -66,26 +63,24 @@ impl Widget for Cpu {
         "CPU"
     }
 
-    fn render(&self) -> String {
-        if self.hidden {
-            return String::from("");
-        }
-        let mut builded: String = String::default();
-        builded.push_str("{\"name\": \"");
-        builded.push_str(self.get_name());
-        builded.push_str("\", \"full_text\":\"");
-        builded.push_str(&json_escape(&self.text));
-        builded.push_str("\", \"color\":\"");
-        builded.push_str(&self.color.to_string());
-        builded.push_str("\"");
-        if !self.tooltip.is_empty() {
-            builded.push_str(", \"tooltip\":\"");
-            builded.push_str(&json_escape(&self.tooltip));
-            builded.push_str("\"");
-        }
-        builded.push_str("},");
+    fn get_value(&self) -> String {
+        self.text.clone()
+    }
 
-        builded
+    fn get_color(&self) -> String {
+        self.color.to_string()
+    }
+
+    fn get_tooltip(&self) -> Option<String> {
+        if self.tooltip.is_empty() {
+            None
+        } else {
+            Some(self.tooltip.clone())
+        }
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     fn update(&mut self) {
@@ -99,7 +94,6 @@ impl Widget for Cpu {
                             let pct = (d_busy * 100 + d_total / 2) / d_total;
                             self.text = format!("{}%", pct.min(100));
                         }
-                        // d_total == 0 (counter wrap / no activity): keep last text
                     }
                     None => {
                         self.text = String::from("--%");
@@ -122,8 +116,6 @@ impl Widget for Cpu {
                 }
             }
             None => {
-                // /proc/stat unreadable: fall back to "n/a" if we never
-                // had a real value, otherwise keep the previous text.
                 if self.prev.is_none() && self.text == "--%" {
                     self.text = String::from("n/a");
                 }

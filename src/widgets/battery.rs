@@ -1,29 +1,15 @@
-use crate::data::{json_escape, Colors, Widget, WidgetMut};
+use crate::data::{Colors, Widget, WidgetMut};
 use std::fs;
 
 const SYS_BASE: &str = "/sys/class/power_supply/";
 
-/// Battery widget: polls `/sys/class/power_supply/` on every `update()`.
-///
-/// Battery selection: entries are iterated in sorted order for determinism and
-/// the FIRST entry whose `type` file reads "Battery" is used. Multiple
-/// batteries are NOT summed: first-found is simpler, predictable across
-/// re-enumerations, and matches the common single-battery laptop case.
-///
-/// AC state: any entry whose `type` is "Mains" with `online` == "1".
-///
-/// Time remaining for the tooltip is estimated from `energy_now`/`power_now`
-/// (falling back to `charge_now`/`current_now` x `voltage_now`); the estimate
-/// is skipped when the needed files are missing or unreadable. All sysfs reads
-/// are optional by design: desktops have no battery at all and a missing
-/// directory is the normal case, never an error.
 #[derive(Clone)]
 pub struct Battery {
-    color:     Colors,
-    hidden:    bool,
+    color: Colors,
+    hidden: bool,
     full_text: String,
-    tooltip:   String,
-    critical:  bool,
+    tooltip: String,
+    critical: bool,
 }
 
 impl Battery {
@@ -37,16 +23,13 @@ impl Battery {
         }
     }
 
-    /// Poll sysfs and refresh full_text/tooltip/critical.
-    /// Inherent so it can be called on the concrete type; `Widget::update`
-    /// delegates here (single source of truth).
     pub fn update(&mut self) {
         let entries: Vec<String> = match fs::read_dir(SYS_BASE) {
             Ok(rd) => rd
                 .filter_map(|e| e.ok())
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .collect(),
-            Err(_) => Vec::new(), // no power_supply dir at all
+            Err(_) => Vec::new(),
         };
 
         let mut bat_name: Option<String> = None;
@@ -84,7 +67,6 @@ impl Battery {
         match (bat_name.as_deref(), bat_cap, bat_status.as_deref()) {
             (Some(dir_name), Some(cap), _) => {
                 let dir = format!("{}{}/", SYS_BASE, dir_name);
-                // full_text per spec; "Not charging"/unknown states show plain %.
                 self.full_text = if charging {
                     format!("{}%+", cap)
                 } else if status == "Full" {
@@ -92,7 +74,6 @@ impl Battery {
                 } else {
                     format!("{}%", cap)
                 };
-                // tooltip: state · % · optional time estimate
                 let mut tip = format!("{} · {}%", status, cap);
                 if let Some(est) = time_estimate(&dir, charging) {
                     tip.push_str(" · ");
@@ -101,7 +82,6 @@ impl Battery {
                 self.tooltip = tip;
             }
             (Some(_), None, _) => {
-                // Battery device exists but reports no usable capacity.
                 self.full_text = String::from("n/a");
                 self.tooltip = status.to_string();
             }
@@ -116,40 +96,16 @@ impl Battery {
         }
     }
 
-    /// Inherent render; `Widget::render` delegates here.
-    pub fn render(&self) -> String {
-        if self.hidden {
-            return String::from("");
-        }
-        // Safety override: critical discharge shows red no matter what
-        // set_color() asked for.
-        let color = if self.critical {
-            Colors::RED.to_string()
-        } else {
-            self.color.to_string()
-        };
-        format!(
-            "{{\"name\": \"{}\", \"full_text\":\"{}\", \"color\":\"{}\", \"tooltip\":\"{}\"}},",
-            self.get_name(),
-            json_escape(&self.full_text),
-            color,
-            json_escape(&self.tooltip)
-        )
-    }
 }
 
-/// Read a sysfs file, trimmed; None if missing/unreadable.
 fn read_trimmed(path: &str) -> Option<String> {
     fs::read_to_string(path).ok().map(|s| s.trim().to_string())
 }
 
-/// Read a sysfs integer (u64); None if missing/unparseable.
 fn read_int(path: &str) -> Option<u64> {
     read_trimmed(path)?.parse::<u64>().ok()
 }
 
-/// Instantaneous power draw/charge in µW: prefer `power_now`, fall back to
-/// `current_now` (µA) x `voltage_now` (µV) / 1e6.
 fn power_now(dir: &str) -> Option<u64> {
     if let Some(p) = read_int(&format!("{}power_now", dir)) {
         if p > 0 {
@@ -164,8 +120,6 @@ fn power_now(dir: &str) -> Option<u64> {
     Some(cur.saturating_mul(volt) / 1_000_000)
 }
 
-/// Stored energy in µWh: prefer `energy_now`, fall back to `charge_now` (µAh)
-/// x `voltage_now` (µV) / 1e6.
 fn energy_now(dir: &str) -> Option<u64> {
     if let Some(e) = read_int(&format!("{}energy_now", dir)) {
         return Some(e);
@@ -175,8 +129,6 @@ fn energy_now(dir: &str) -> Option<u64> {
     Some(charge.saturating_mul(volt) / 1_000_000)
 }
 
-/// "~1h 12m left" (discharging) / "~1h 12m to full" (charging); None when the
-/// estimate is not computable.
 fn time_estimate(dir: &str, charging: bool) -> Option<String> {
     let power = power_now(dir)?;
     if power == 0 {
@@ -184,12 +136,11 @@ fn time_estimate(dir: &str, charging: bool) -> Option<String> {
     }
     let now = energy_now(dir)?;
     let remaining = if charging {
-        let full = read_int(&format!("{}energy_full", dir))
-            .or_else(|| {
-                let c = read_int(&format!("{}charge_full", dir))?;
-                let v = read_int(&format!("{}voltage_now", dir))?;
-                Some(c.saturating_mul(v) / 1_000_000)
-            })?;
+        let full = read_int(&format!("{}energy_full", dir)).or_else(|| {
+            let c = read_int(&format!("{}charge_full", dir))?;
+            let v = read_int(&format!("{}voltage_now", dir))?;
+            Some(c.saturating_mul(v) / 1_000_000)
+        })?;
         if full <= now {
             return None;
         }
@@ -197,7 +148,6 @@ fn time_estimate(dir: &str, charging: bool) -> Option<String> {
     } else {
         now
     };
-    // µWh / µW = hours; convert to whole minutes.
     let total_min = (remaining as f64 / power as f64 * 60.0).round() as u64;
     let (h, m) = (total_min / 60, total_min % 60);
     let suffix = if charging { "to full" } else { "left" };
@@ -214,8 +164,24 @@ impl Widget for Battery {
         "Battery"
     }
 
-    fn render(&self) -> String {
-        Battery::render(self)
+    fn get_value(&self) -> String {
+        self.full_text.clone()
+    }
+
+    fn get_color(&self) -> String {
+        if self.critical {
+            Colors::RED.to_string()
+        } else {
+            self.color.to_string()
+        }
+    }
+
+    fn get_tooltip(&self) -> Option<String> {
+        Some(self.tooltip.clone())
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     fn update(&mut self) {

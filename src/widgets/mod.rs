@@ -1,4 +1,3 @@
-pub mod ai_usage;
 pub mod battery;
 pub mod brightness;
 pub mod clock;

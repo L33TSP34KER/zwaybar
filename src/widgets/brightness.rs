@@ -1,37 +1,20 @@
-//! Screen brightness (luminosity) widget.
-//!
-//! Reads `/sys/class/backlight/` directly (no privileges needed) to display the
-//! current brightness percentage. Clicking uses the external `brightnessctl`
-//! command to change brightness: `brightnessctl` must be installed AND the user
-//! must have udev permission to write the backlight device (typically via the
-//! `video` group or a udev rule). If either is missing, clicks silently do
-//! nothing; the read path keeps working.
-//!
-//! Button mapping (waybar/X numbering):
-//! - 4 (scroll up):   brightnessctl set 5%+
-//! - 5 (scroll down): brightnessctl set 5%-
-//! - 1 (left click):  cycles through 25/50/75/100 percent
-//! - 2 (middle) or any double click: no-op
-
-use crate::data::{json_escape, Colors, Widget, WidgetMut};
+use crate::data::{Colors, Widget, WidgetMut};
 use std::fs;
 use std::io::Error;
 use std::process::{Command, Stdio};
 
-/// Levels cycled through on left click.
 const LEVELS: [u32; 4] = [25, 50, 75, 100];
 
-/// Preferred device-name substrings, in priority order.
 const PREFERRED: [&str; 3] = ["intel", "amdgpu", "nvbacklight"];
 
 #[derive(Clone)]
 pub struct Brightness {
-    color:    Colors,
-    hidden:   bool,
-    device:   String,
-    percent:  Option<u32>,
-    raw:      String, // "(1366/2480)" detail for the tooltip, empty when unknown
-    step:     usize,  // index into LEVELS for left-click cycling
+    color: Colors,
+    hidden: bool,
+    device: String,
+    percent: Option<u32>,
+    raw: String,
+    step: usize,
 }
 
 impl Brightness {
@@ -46,7 +29,6 @@ impl Brightness {
         }
     }
 
-    /// Read the sysfs backlight: returns (device name, brightness, max).
     fn read_backlight() -> Result<(String, u32, u32), Error> {
         let mut names: Vec<String> = Vec::new();
         if let Ok(entries) = fs::read_dir("/sys/class/backlight/") {
@@ -62,7 +44,6 @@ impl Brightness {
         if names.is_empty() {
             return Err(Error::other("no backlight device"));
         }
-        // Deterministic ordering, then prefer intel/amdgpu/nvbacklight if present.
         names.sort();
         let mut chosen = names[0].clone();
         'outer: for pref in PREFERRED.iter() {
@@ -86,7 +67,6 @@ impl Brightness {
         Ok((chosen, brightness, max))
     }
 
-    /// Spawn brightnessctl with all output silenced; failures are ignored.
     fn run_brightnessctl(arg: &str) {
         let _ = Command::new("brightnessctl")
             .arg("set")
@@ -97,9 +77,6 @@ impl Brightness {
             .status();
     }
 
-    /// Re-read sysfs and refresh the displayed values (inherent method; the
-    /// Widget trait impl delegates here so it works without the trait in
-    /// scope).
     pub fn update(&mut self) {
         match Self::read_backlight() {
             Ok((device, brightness, max)) => {
@@ -113,8 +90,6 @@ impl Brightness {
                 }
             }
             Err(_) => {
-                // No backlight device (VMs, desktops without one) or unreadable:
-                // this is a normal state, never an error.
                 self.device = String::new();
                 self.percent = None;
                 self.raw = String::new();
@@ -122,34 +97,6 @@ impl Brightness {
         }
     }
 
-    /// Produce the waybar JSON line (inherent method; the Widget trait impl
-    /// delegates here).
-    pub fn render(&self) -> String {
-        if self.hidden {
-            return String::from("");
-        }
-        let full_text = match self.percent {
-            Some(p) => format!("{}%", p),
-            None => String::from("n/a"),
-        };
-        let tooltip = match self.percent {
-            Some(p) => format!("{} {}% {}", self.device, p, self.raw),
-            None => String::from("brightness n/a"),
-        };
-
-        let mut builded: String = String::default();
-        builded.push_str("{\"name\": \"");
-        builded.push_str(self.get_name());
-        builded.push_str("\", \"full_text\":\"");
-        builded.push_str(&json_escape(&full_text));
-        builded.push_str("\", \"color\":\"");
-        builded.push_str(&self.color.to_string());
-        builded.push_str("\", \"tooltip\":\"");
-        builded.push_str(&json_escape(&tooltip));
-        builded.push_str("\"},");
-
-        builded
-    }
 }
 
 impl Widget for Brightness {
@@ -157,8 +104,26 @@ impl Widget for Brightness {
         "Brightness"
     }
 
-    fn render(&self) -> String {
-        Brightness::render(self)
+    fn get_value(&self) -> String {
+        match self.percent {
+            Some(p) => format!("{}%", p),
+            None => String::from("n/a"),
+        }
+    }
+
+    fn get_color(&self) -> String {
+        self.color.to_string()
+    }
+
+    fn get_tooltip(&self) -> Option<String> {
+        Some(match self.percent {
+            Some(p) => format!("{} {}% {}", self.device, p, self.raw),
+            None => String::from("brightness n/a"),
+        })
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     fn update(&mut self) {
@@ -171,7 +136,7 @@ impl Widget for Brightness {
 
     fn click(&mut self, button: u8, double: bool) {
         if double {
-            return; // double click: no-op
+            return;
         }
         match button {
             4 => Self::run_brightnessctl("5%+"),
@@ -181,9 +146,8 @@ impl Widget for Brightness {
                 self.step = (self.step + 1) % LEVELS.len();
                 Self::run_brightnessctl(&format!("{}%", level));
             }
-            _ => {} // button 2 (middle) and anything else: no-op
+            _ => {}
         }
-        // Re-read sysfs so the display reflects the change immediately.
         self.update();
     }
 }

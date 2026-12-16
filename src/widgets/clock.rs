@@ -3,10 +3,9 @@ use std::process::Command;
 
 #[derive(Clone)]
 pub struct Clock {
-    color:      Colors,
-    date:       String,
-    separator:  String,
-    hidden:     bool,
+    color: Colors,
+    date: String,
+    hidden: bool,
 }
 
 impl Clock {
@@ -14,8 +13,7 @@ impl Clock {
         Self {
             color: Colors::WHITE,
             date: String::from("--:--:--"),
-            separator: String::from(" : "),
-            hidden:  false,
+            hidden: false,
         }
     }
 }
@@ -24,28 +22,19 @@ impl Widget for Clock {
     fn get_name(&self) -> &'static str {
         "Clock"
     }
-    fn render(&self) -> String {
-        if (self.hidden) {
-            return String::from("");
-        }
-        let mut builded: String = String::default();
-        builded.push_str("{\"name\": \"");
-        builded.push_str(self.get_name());
-        builded.push_str("\", \"full_text\":\"");
-        builded.push_str(&self.date);
-        builded.push_str("\", \"color\":\"");
-        builded.push_str(&self.color.to_string());
-        builded.push_str("\"},");
+    fn get_value(&self) -> String {
+        self.date.clone()
+    }
 
-        builded
+    fn get_color(&self) -> String {
+        self.color.to_string()
+    }
+
+    fn is_hidden(&self) -> bool {
+        self.hidden
     }
 
     fn update(&mut self) {
-        // NOT /sys/class/rtc/rtc0/time: the hardware clock is raw and, by
-        // Linux convention, UTC — displaying it verbatim lags the wall clock
-        // by the whole timezone offset (Europe/Paris: exactly 1 h in winter,
-        // 2 h in summer). `date` formats the system clock (chrony-synced)
-        // with TZ applied. On failure keep the last value: never blank the bar.
         match Command::new("date").args(["+%H:%M:%S"]).output() {
             Ok(out) if out.status.success() => {
                 let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -62,7 +51,7 @@ impl Widget for Clock {
 }
 
 impl WidgetMut for Clock {
-    fn set_color(mut self, color: Colors) -> Self{
+    fn set_color(mut self, color: Colors) -> Self {
         self.color = color;
         self
     }
