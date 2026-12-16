@@ -26,13 +26,7 @@ fn parse_click(line: &str) -> Option<(String, u8, bool)> {
 }
 
 fn kill_sibling() {
-    let my_pid = std::fs::read_to_string("/proc/self/stat")
-        .unwrap()
-        .split(" ")
-        .nth(4)
-        .unwrap()
-        .parse::<u32>()
-        .unwrap();
+    let my_pid =  std::process::id();
     let a: Vec<u32> = std::fs::read_dir("/proc")
         .into_iter()
         .flatten()
